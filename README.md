@@ -382,13 +382,6 @@ python train_model.py             # builds the TF-IDF + cosine-similarity model
 
 The seed accounts (created by `watchfinal.sql`, ready to log in with immediately):
 
-| Role      | Username    | Password       | Recovery Code |
-|------------|-------------|----------------|----------------|
-| Admin      | `admin`      | `Admin@123`      | `1234` |
-| Moderator  | `moderator`  | `Moderator@123`  | `1234` |
-| User       | `ram`        | `User@123`       | `1234` |
-
-**Change these after first login** — passwords via Admin → Users → Reset
 Password (or your own account settings), and the recovery code via the
 "Change Recovery Code" section on your own dashboard (see §4.1). You can
 log in with either the username or the email shown in `watchfinal.sql`
