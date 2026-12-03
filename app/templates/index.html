@@ -1,0 +1,379 @@
+{% extends "base.html" %}
+{% block title %}WatchNext — Discover Movies You'll Love{% endblock %}
+{% block content %}
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-inner">
+    {% if username %}
+    <h1 class="hero-title">Welcome back,<br><em>{{ session.get('name', username) }}!</em></h1>
+    <p class="hero-sub">Your top picks are below — or browse and search the full catalogue.</p>
+    {% else %}
+    <h1 class="hero-title">What Should You<br><em>Watch Next?</em></h1>
+    <p class="hero-sub">Search by title, actor, or director. Filter by genre.</p>
+    {% endif %}
+    <div class="search-bar">
+      <span class="search-icon">⌕</span>
+      <input type="text" id="searchInput" placeholder="Search movies, actors, directors..." autocomplete="off">
+      <button onclick="searchMovies()">Search</button>
+    </div>
+    <div class="filter-row">
+      <div class="genre-filters" id="genreFilters">
+        <button class="genre-btn active" onclick="filterGenre('',this)">All</button>
+        {% for genre in genres %}
+        <button class="genre-btn" data-genre="{{ genre }}" onclick="filterGenre(this.dataset.genre,this)">{{ genre }}</button>
+        {% endfor %}
+      </div>
+      <div class="sort-rating-row">
+        <select id="sortSelect" onchange="searchMovies(true)" class="sort-select">
+          <option value="">Sort: Default</option>
+          <option value="rating">★ Top Rated</option>
+          <option value="year">📅 Newest</option>
+          <option value="title">🔤 A–Z</option>
+        </select>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- COLD START BANNER (logged in but no history yet) -->
+{% if username and history_count == 0 %}
+<section class="strip-section">
+  <div class="strip-inner">
+    <div class="cold-start-banner">
+      <span class="cold-icon">🎬</span>
+      <div>
+        <strong>Start watching to get personalised picks!</strong>
+        <p>Click on any movie below. After a few clicks we'll learn your taste and rank everything just for you.</p>
+      </div>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<!-- TOP PICKS FOR YOU — personalised strip, separate from the All Movies grid below -->
+{% if username and for_you %}
+<section class="movies-section">
+  <div class="section-header">
+    <h2>🎯 Top Picks For You</h2>
+    <span class="movie-count">{{ for_you|length }} picks</span>
+  </div>
+  <div class="sim-v-grid">
+    {% for rec in for_you %}
+    <div class="sim-v-card">
+      <div class="sim-v-poster-wrap">
+        <a href="{{ url_for('public.movie_detail', movie_id=rec.movie_id) }}" class="sim-v-poster-link">
+          <img src="{{ rec.poster_url or '' }}" alt="{{ rec.title }}"
+               onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" loading="lazy">
+          <div class="poster-fallback" style="display:none;background:linear-gradient(135deg,hsl({{loop.index*53%360}},45%,35%),hsl({{(loop.index*53+70)%360}},55%,45%))">{{ rec.title }}</div>
+          <div class="sim-poster-overlay">
+            <span class="sim-view-btn">View Details</span>
+          </div>
+        </a>
+      </div>
+      <div class="sim-v-body">
+        <strong class="sim-v-title">{{ rec.title }}</strong>
+        <div class="sim-v-meta">{{ rec.year }}{% if rec.runtime %} · {{ rec.runtime }}m{% endif %}</div>
+        <div class="sim-v-genres">
+          {% for g in rec.genre.split('|') %}<span class="genre-tag small">{{ g }}</span>{% endfor %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<!-- MAIN GRID — the full, unfiltered catalog. Genre/search/sort operate on this;
+     it is never replaced by personalisation, so "All" always really means all. -->
+<section class="movies-section">
+  <div class="section-header">
+    <h2 id="gridTitle">All Movies</h2>
+    <span class="movie-count" id="movieCount">{{ '{:,}'.format(total) }} titles</span>
+  </div>
+  <div class="movies-grid" id="moviesGrid">
+    {% for movie in movies %}
+    <div class="movie-card" data-id="{{movie.id}}">
+      <div class="card-poster">
+        <a href="{{ url_for('public.movie_detail', movie_id=movie.id) }}" class="poster-link" aria-label="View {{movie.title}}">
+          <img src="{{movie.poster_url or ''}}" alt="{{movie.title}}"
+               onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" loading="lazy">
+          <div class="poster-fallback" style="display:none;background:linear-gradient(135deg,hsl({{loop.index*37%360}},45%,35%),hsl({{(loop.index*37+60)%360}},55%,45%))">{{movie.title}}</div>
+        </a>
+        <button class="wl-btn" data-id="{{movie.id}}" data-title="{{movie.title}}" data-poster="{{movie.poster_url or ''}}" title="Add to Watchlist" id="wl-{{movie.id}}">🔖</button>
+        <div class="card-overlay">
+          <button class="btn-recommend" data-id="{{movie.id}}" data-title="{{movie.title}}">Find Similar ›</button>
+        </div>
+      </div>
+      <div class="card-info">
+        <h3 class="card-title" title="{{movie.title}}">{{movie.title}}</h3>
+        <div class="card-meta">
+          <span class="card-year">{{movie.year}}</span>
+          {% if movie.rating|float > 0 %}<span class="card-rating">★ {{movie.rating}}</span>{% else %}<span class="card-rating nr" title="Not rated yet">NR</span>{% endif %}
+          {% if movie.runtime %}<span class="card-runtime">{{movie.runtime}}m</span>{% endif %}
+        </div>
+        {% if movie.director %}<p class="card-director">Dir. {{movie.director}}</p>{% endif %}
+        <div class="card-genres">
+          {% for g in movie.genre.split('|') %}<span class="genre-tag">{{g}}</span>{% endfor %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <nav class="pager" id="pager" aria-label="Pagination"></nav>
+</section>
+
+<!-- BACK TO TOP / HOMEPAGE shortcut — shown below the grid -->
+<div class="homepage-shortcut" id="homepageShortcut">
+  <a href="{{ url_for('public.index') }}" class="btn-goto-home">
+    ▶ WatchNext — Back to Top
+  </a>
+
+</div>
+
+<!-- FIND SIMILAR MODAL — no thumbs here, clean cards only -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal()">
+  <div class="modal" onclick="event.stopPropagation()">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <div class="modal-header">
+      <p class="modal-label">Because you liked</p>
+      <h2 class="modal-title" id="modalTitle"></h2>
+    </div>
+    <div class="sim-v-grid" id="modalGrid"></div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const IS_LOGGED_IN = {{ 'true' if username else 'false' }};
+let activeGenre = '';
+let currentPage = {{ page }};
+let totalPages  = {{ pages }};
+let loadSeq = 0;           // ignore out-of-order responses from fast typing/clicking
+
+// Page 1 of the catalogue is server-rendered; every other page, search,
+// genre filter and sort is loaded through /search?page=N so the browser only
+// ever holds one page (48 cards) at a time, however big the catalogue gets.
+
+function searchMovies(scroll = false, page = 1) {
+  const q    = document.getElementById('searchInput').value.trim();
+  const sort = document.getElementById('sortSelect').value;
+  const seq  = ++loadSeq;
+
+  const params = new URLSearchParams({ q, genre: activeGenre, sort, page });
+  fetch('/search?' + params.toString())
+    .then(r => { if (!r.ok) throw new Error('bad response'); return r.json(); })
+    .then(data => {
+      if (seq !== loadSeq) return;           // a newer request superseded this one
+      currentPage = data.page;
+      totalPages  = data.pages;
+
+      if (activeGenre) {
+        document.getElementById('gridTitle').textContent = `🎬 ${activeGenre} Movies`;
+      } else {
+        document.getElementById('gridTitle').textContent = q ? 'Search Results' : 'All Movies';
+      }
+
+      if (data.not_found && data.suggestions && data.suggestions.length) {
+        showNotFound(data.query, data.suggestions);
+      } else if (data.not_found) {
+        showNotFoundEmpty(data.query);
+      } else {
+        renderMovies(data.movies, data.total);
+      }
+      renderPager();
+      syncUrl();
+      if (scroll) scrollToGrid();
+    })
+    .catch(() => {
+      if (seq !== loadSeq) return;
+      document.getElementById('moviesGrid').innerHTML =
+        '<div class="no-results">Could not load movies. Please try again.</div>';
+    });
+}
+
+function goToPage(n) {
+  if (n < 1 || n > totalPages || n === currentPage) return;
+  searchMovies(true, n);
+}
+
+function renderPager() {
+  const el = document.getElementById('pager');
+  if (!el) return;
+  if (totalPages <= 1) { el.innerHTML = ''; return; }
+  const win = 2, items = [];
+  const btn = (label, n, cls = '') =>
+    `<button class="pager-btn ${cls}" ${cls.includes('disabled') ? 'disabled' : `onclick="goToPage(${n})"`}>${label}</button>`;
+  items.push(btn('‹ Prev', currentPage - 1, currentPage === 1 ? 'disabled' : ''));
+  for (let n = 1; n <= totalPages; n++) {
+    if (n === 1 || n === totalPages || Math.abs(n - currentPage) <= win) {
+      items.push(btn(n, n, n === currentPage ? 'active' : ''));
+    } else if (n === currentPage - win - 1 || n === currentPage + win + 1) {
+      items.push('<span class="pager-gap">…</span>');
+    }
+  }
+  items.push(btn('Next ›', currentPage + 1, currentPage === totalPages ? 'disabled' : ''));
+  el.innerHTML = items.join('') + `<span class="pager-info">Page ${currentPage} of ${totalPages}</span>`;
+}
+
+// Keep ?page=N in the address bar so a refresh stays on the same page.
+function syncUrl() {
+  const u = new URL(window.location.href);
+  if (currentPage > 1) u.searchParams.set('page', currentPage); else u.searchParams.delete('page');
+  history.replaceState(null, '', u.toString());
+}
+
+function movieCard(m, i, withWatchlist) {
+  const title = escapeHtml(m.title);
+  const poster = escapeHtml(m.poster_url || '');
+  const rated = parseFloat(m.rating) > 0;
+  const inWl = withWatchlist && _wlCache.some(w => w.id == m.id);
+  return `<div class="movie-card" data-id="${m.id}">
+    <div class="card-poster">
+      <a href="/movie/${m.id}" class="poster-link" aria-label="${title}">
+        <img src="${poster}" alt="${title}"
+             onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" loading="lazy">
+        <div class="poster-fallback" style="display:none;background:linear-gradient(135deg,hsl(${i*37%360},45%,35%),hsl(${(i*37+60)%360},55%,45%))">${title}</div>
+      </a>
+      ${withWatchlist ? `<button class="wl-btn ${inWl ? 'active' : ''}" data-id="${m.id}" data-title="${title}" data-poster="${poster}" title="Watchlist" id="wl-${m.id}">🔖</button>` : ''}
+      <div class="card-overlay">
+        <button class="btn-recommend" data-id="${m.id}" data-title="${title}">Find Similar ›</button>
+      </div>
+    </div>
+    <div class="card-info">
+      <h3 class="card-title" title="${title}">${title}</h3>
+      <div class="card-meta">
+        <span class="card-year">${m.year}</span>
+        ${rated ? `<span class="card-rating">★ ${m.rating}</span>` : '<span class="card-rating nr" title="Not rated yet">NR</span>'}
+        ${m.runtime ? `<span class="card-runtime">${escapeHtml(m.runtime)}m</span>` : ''}
+      </div>
+      ${m.director ? `<p class="card-director">Dir. ${escapeHtml(m.director)}</p>` : ''}
+      <div class="card-genres">${(m.genre || '').split('|').filter(Boolean).map(g => `<span class="genre-tag">${escapeHtml(g)}</span>`).join('')}</div>
+    </div>
+  </div>`;
+}
+
+function showNotFound(query, suggestions) {
+  const grid = document.getElementById('moviesGrid');
+  document.getElementById('movieCount').textContent = '0 titles';
+  document.getElementById('gridTitle').textContent  = '🔍 Search Results';
+  const suggCards = suggestions.map((m, i) => movieCard(m, i, false)).join('');
+  grid.innerHTML = `
+    <div class="not-found-banner">
+      <div class="not-found-icon">🔍</div>
+      <h3 class="not-found-title">No results for "<em>${escapeHtml(query)}</em>"</h3>
+      <p class="not-found-sub">This movie isn't in our database yet. You might like these instead:</p>
+    </div>
+    <div class="not-found-suggestions">${suggCards}</div>`;
+}
+
+function showNotFoundEmpty(query) {
+  const grid = document.getElementById('moviesGrid');
+  document.getElementById('movieCount').textContent = '0 titles';
+  grid.innerHTML = `
+    <div class="not-found-banner">
+      <div class="not-found-icon">🎬</div>
+      <h3 class="not-found-title">No results for "<em>${escapeHtml(query)}</em>"</h3>
+      <p class="not-found-sub">This movie isn't in our database. Try a different title, actor or director.</p>
+      <button class="btn-auth" style="margin-top:.8rem;padding:.5rem 1.4rem;font-size:.9rem" onclick="document.getElementById('searchInput').value='';searchMovies()">Clear Search</button>
+    </div>`;
+}
+
+function filterGenre(genre, btn) {
+  document.querySelectorAll('.genre-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  activeGenre = genre;
+  // Clear search box when switching genre so results are clean
+  if (genre) document.getElementById('searchInput').value = '';
+  searchMovies(true);
+}
+
+function scrollToGrid() {
+  const grid = document.getElementById('moviesGrid');
+  if (grid) window.scrollTo({ top: grid.getBoundingClientRect().top + window.scrollY - 80, behavior: 'smooth' });
+}
+
+function renderMovies(movies, total) {
+  const grid = document.getElementById('moviesGrid');
+  document.getElementById('movieCount').textContent = `${Number(total).toLocaleString()} titles`;
+  if (!movies.length) {
+    grid.innerHTML = '<div class="no-results">No movies found.</div>';
+    return;
+  }
+  grid.innerHTML = movies.map((m, i) => movieCard(m, i, true)).join('');
+  syncWatchlistButtons();
+}
+
+// Find Similar modal — clean cards only, NO thumbs (thumbs are on movie detail page)
+function getRecommendations(movieId, title) {
+  document.getElementById('modalTitle').textContent = title;
+  document.getElementById('modalGrid').innerHTML = '<div class="loading-spin"></div>';
+  document.getElementById('modalOverlay').classList.add('active');
+  fetch('/recommend', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({movie_id: movieId})
+  }).then(r => r.json()).then(data => {
+    const grid = document.getElementById('modalGrid');
+    if (!data.recommendations.length) {
+      grid.innerHTML = '<p style="color:#888;padding:1rem">No recommendations found.</p>';
+      return;
+    }
+    // Clean cards — no thumbs, no %, just info + click to details
+    grid.innerHTML = data.recommendations.map((m, i) => {
+      const reasons = (m.match_reasons || []).join(' · ');
+      return `<a href="/movie/${m.id}" class="sim-v-card sim-v-card-link">
+        <div class="sim-v-poster">
+          <img src="${escapeHtml(m.poster_url||'')}" alt="${escapeHtml(m.title)}"
+               onerror="this.style.display='none';this.parentElement.style.background='linear-gradient(135deg,hsl(${i*53%360},40%,30%),hsl(${(i*53+80)%360},45%,40%))'" loading="lazy">
+        </div>
+        <div class="sim-v-body">
+          <strong class="sim-v-title">${escapeHtml(m.title)}</strong>
+          <div class="sim-v-meta">${m.year}${m.runtime ? ' · '+escapeHtml(m.runtime)+'m' : ''}</div>
+          <div class="sim-v-genres">${(m.genre||'').split('|').filter(Boolean).slice(0,2).map(g=>`<span class="genre-tag small">${escapeHtml(g)}</span>`).join('')}</div>
+          ${reasons ? `<div class="sim-v-why">📎 ${escapeHtml(reasons)}</div>` : ''}
+        </div>
+      </a>`;
+    }).join('');
+  });
+}
+
+function closeModal() { document.getElementById('modalOverlay').classList.remove('active'); }
+
+document.getElementById('searchInput').addEventListener('keypress', e => {
+  if (e.key === 'Enter') searchMovies(true);
+});
+// One delegated handler for the card buttons (works for server-rendered AND
+// JS-rendered cards, and is safe for titles containing quotes/apostrophes).
+document.addEventListener('click', e => {
+  const wl = e.target.closest('.wl-btn');
+  if (wl && wl.dataset.id) {
+    e.preventDefault(); e.stopPropagation();
+    toggleWatchlist(Number(wl.dataset.id), wl.dataset.title, wl.dataset.poster || '');
+    return;
+  }
+  const rec = e.target.closest('.btn-recommend');
+  if (rec && rec.dataset.id) {
+    e.preventDefault(); e.stopPropagation();
+    getRecommendations(Number(rec.dataset.id), rec.dataset.title);
+  }
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  syncWatchlistButtons();
+  updateWlBadge();
+  renderPager();
+});
+
+// Force homepage to reload fresh when user navigates back from a movie
+// This ensures the personalised feed reflects the latest click
+window.addEventListener('pageshow', function(e) {
+  if (e.persisted) {
+    // Page was loaded from browser cache (back button) — reload to get fresh rankings
+    window.location.reload();
+  }
+});
+</script>
+{% endblock %}

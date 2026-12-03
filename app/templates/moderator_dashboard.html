@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% from "_pager.html" import pager with context %}
+{% block title %}Moderator Dashboard — WatchNext{% endblock %}
+{% block content %}
+<div class="admin-page">
+  <div class="admin-header">
+    <div>
+      <a href="{{ url_for('public.index') }}" class="back-link">← Back to Site</a>
+      <h1>Movie & Content Management</h1>
+      <p>Signed in as {{ session.get('name') }} ({{ role }})</p>
+    </div>
+    <a href="{{ url_for('moderator.add_movie') }}" class="btn-primary">+ Add Movie</a>
+    <a href="{{ url_for('moderator.genres') }}" class="btn-primary" style="background:#0369a1;margin-left:.5rem">Genres</a>
+    <a href="{{ url_for('moderator.reviews') }}" class="btn-primary" style="background:#7c3aed;margin-left:.5rem">Moderate Reviews</a>
+    {% if role == 'Admin' %}
+    <a href="{{ url_for('admin.dashboard') }}" class="btn-primary" style="background:#1f2937;margin-left:.5rem">Admin Panel</a>
+    {% endif %}
+  </div>
+
+  <div class="stats-grid">
+    <div class="stat-card"><span class="stat-num">{{ stats.total_movies }}</span><span class="stat-label">Total Movies</span></div>
+    <div class="stat-card"><span class="stat-num">{{ stats.total_genres }}</span><span class="stat-label">Genres</span></div>
+    <div class="stat-card"><span class="stat-num">{{ stats.total_ratings }}</span><span class="stat-label">Ratings</span></div>
+    <div class="stat-card"><span class="stat-num">{{ stats.total_reviews }}</span><span class="stat-label">Reviews</span></div>
+  </div>
+
+  {% include "_change_password.html" %}
+  {% include "_change_recovery_code.html" %}
+
+  <div class="admin-table-section">
+    <div class="table-header">
+      <h2>All Movies <small style="color:#71717a;font-weight:400">({{ total }})</small></h2>
+      <form method="get" action="{{ url_for('moderator.dashboard') }}" style="display:flex;gap:.4rem">
+        <input type="text" name="q" value="{{ q }}" placeholder="Search title, director, cast...">
+        <button type="submit" class="btn-primary">Search</button>
+        {% if q %}<a href="{{ url_for('moderator.dashboard') }}" class="btn-secondary" style="padding:.45rem .8rem">Clear</a>{% endif %}
+      </form>
+    </div>
+    <div class="table-wrapper">
+      <table class="admin-table" id="movieTable">
+        <thead>
+          <tr>
+            <th>ID</th><th>Poster</th><th>Title</th><th>Director</th><th>Genre</th><th>Year</th><th>Rating</th><th>Runtime</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for movie in movies %}
+          <tr>
+            <td><span class="id-badge">{{ movie.id }}</span></td>
+            <td><img src="{{ movie.poster_url }}" style="width:36px;height:54px;object-fit:cover;border-radius:4px;" onerror="this.style.display='none'"></td>
+            <td class="title-cell">{{ movie.title }}</td>
+            <td style="color:#71717a;font-size:0.85rem">{{ movie.director or '—' }}</td>
+            <td>{% for g in movie.genre.split('|') %}<span class="genre-tag small">{{ g }}</span>{% endfor %}</td>
+            <td>{{ movie.year }}</td>
+            <td><span class="rating-badge">{% if movie.rating|float > 0 %}★ {{ movie.rating }}{% else %}NR{% endif %}</span></td>
+            <td style="color:#71717a;font-size:0.85rem">{{ movie.runtime or '—' }}{% if movie.runtime %}m{% endif %}</td>
+            <td class="actions-cell">
+              <a href="{{ url_for('moderator.edit_movie', movie_id=movie.id) }}" class="btn-edit">Edit</a>
+              <form method="POST" action="{{ url_for('moderator.delete_movie', movie_id=movie.id) }}" style="display:inline" data-title="{{ movie.title }}" onsubmit="return confirm('Delete &quot;' + this.dataset.title + '&quot;?')">
+                <button type="submit" class="btn-delete">Delete</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {{ pager(page, pages, 'moderator.dashboard', q=q) }}
+  </div>
+
+  <div class="admin-table-section">
+    <div class="table-header"><h2>Recent Reviews</h2><a href="{{ url_for('moderator.reviews') }}">View all →</a></div>
+    <div class="table-wrapper">
+      <table class="admin-table">
+        <thead><tr><th>User</th><th>Movie</th><th>Review</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for r in reviews %}
+          <tr>
+            <td>{{ r.username }}</td>
+            <td>{{ r.movie_title }}</td>
+            <td style="max-width:320px">{{ r.review_text[:120] }}{% if r.review_text|length > 120 %}…{% endif %}</td>
+            <td>{{ r.status }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+</script>
+{% endblock %}

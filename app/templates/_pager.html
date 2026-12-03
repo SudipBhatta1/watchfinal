@@ -1,0 +1,15 @@
+{# Server-side pager. Usage: {% from "_pager.html" import pager %}{{ pager(page, pages, 'moderator.dashboard', q=q) }} #}
+{% macro pager(page, pages, endpoint, window=2) %}
+{% if pages > 1 %}
+<nav class="pager" aria-label="Pagination">
+  {% if page > 1 %}<a class="pager-btn" href="{{ url_for(endpoint, page=page-1, **kwargs) }}">‹ Prev</a>{% else %}<span class="pager-btn disabled">‹ Prev</span>{% endif %}
+  {% for n in range(1, pages + 1) %}
+    {% if n == 1 or n == pages or (n >= page - window and n <= page + window) %}
+      {% if n == page %}<span class="pager-btn active" aria-current="page">{{ n }}</span>
+      {% else %}<a class="pager-btn" href="{{ url_for(endpoint, page=n, **kwargs) }}">{{ n }}</a>{% endif %}
+    {% elif n == page - window - 1 or n == page + window + 1 %}<span class="pager-gap">…</span>{% endif %}
+  {% endfor %}
+  {% if page < pages %}<a class="pager-btn" href="{{ url_for(endpoint, page=page+1, **kwargs) }}">Next ›</a>{% else %}<span class="pager-btn disabled">Next ›</span>{% endif %}
+</nav>
+{% endif %}
+{% endmacro %}
