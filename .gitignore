@@ -1,7 +1,0 @@
-.env
-__pycache__/
-*.pyc
-model/
-.venv/
-venv/
-.vscode/
